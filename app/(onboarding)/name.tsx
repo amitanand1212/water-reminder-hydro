@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { fs } from '../../utils/responsive';
+import { fs, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { GradientBackground } from '../../components/ui/GradientBackground';
@@ -28,8 +28,20 @@ export default function NameScreen() {
     <GradientBackground>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.kav, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + Spacing.lg }]}
+        style={styles.kav}
       >
+        {/* This screen is the only one with a text input, and Android resizes
+            the window when the keyboard opens. Without a scroll container the
+            Continue button is pushed off-screen on shorter phones. */}
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingTop: insets.top + 8, paddingBottom: insets.bottom + Spacing.lg },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
+        >
           {/* Back */}
           <TouchableOpacity onPress={() => router.back()} style={styles.back}>
             <Text style={styles.backText}>← Back</Text>
@@ -72,6 +84,7 @@ export default function NameScreen() {
             disabled={name.trim().length < 2}
             style={styles.cta}
           />
+        </ScrollView>
       </KeyboardAvoidingView>
     </GradientBackground>
   );
@@ -79,7 +92,14 @@ export default function NameScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  kav: { flex: 1, paddingHorizontal: Spacing.lg },
+  kav: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: Spacing.lg,
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
+  },
   back: { marginBottom: Spacing.md },
   backText: { color: Colors.primary, fontSize: fs(16), fontWeight: '600' },
   steps: { marginBottom: Spacing.xl },

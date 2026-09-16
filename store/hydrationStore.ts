@@ -4,7 +4,6 @@ import { STORAGE_KEYS, loadFromStorage, saveToStorage, clearAllStorage } from '.
 import { todayKey, yesterdayKey } from '../utils/dateHelpers';
 import { goalFromWeightKg } from '../utils/calculations';
 import { checkBadgeConditions, calculateXPForWater, calculateLevel } from '../utils/badges';
-import { ALL_BADGES } from '../constants/badges';
 
 export const DEFAULT_NOTIFICATION_SETTINGS = {
   enabled: true,
@@ -14,7 +13,6 @@ export const DEFAULT_NOTIFICATION_SETTINGS = {
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
-  darkMode: false,
   volumeUnit: 'l',
   notifications: DEFAULT_NOTIFICATION_SETTINGS,
 };
@@ -26,6 +24,8 @@ const DEFAULT_STREAK: StreakData = {
 };
 
 const DEFAULT_XP: XPData = { totalXP: 0, level: 1 };
+
+const FALLBACK_GOAL_ML = 2000;
 
 function makeEmptyRecord(dateKey: string, goalMl: number): DailyRecord {
   return { dateKey, totalMl: 0, goalMl, entries: [], goalMet: false };
@@ -59,6 +59,19 @@ function computeStreak(streak: StreakData, records: Record<string, DailyRecord>)
   };
 }
 
+/**
+ * `computeStreak` builds a fresh object on the reset path even when nothing
+ * actually moved, so compare by value — otherwise the rollover check would
+ * write to storage on every foreground.
+ */
+function streakEquals(a: StreakData, b: StreakData): boolean {
+  return (
+    a.currentStreak === b.currentStreak &&
+    a.longestStreak === b.longestStreak &&
+    a.lastCompletedDateKey === b.lastCompletedDateKey
+  );
+}
+
 interface HydrationStore {
   user: UserProfile | null;
   dailyRecords: Record<string, DailyRecord>;
@@ -71,6 +84,7 @@ interface HydrationStore {
   initStore: () => Promise<void>;
   saveUser: (profile: Partial<UserProfile>) => void;
   addWater: (amountMl: number) => void;
+  rollOverDay: () => void;
   getTodayRecord: () => DailyRecord;
   getWeekRecords: (dateKeys: string[]) => DailyRecord[];
   updateSettings: (partial: Partial<AppSettings>) => void;
@@ -98,12 +112,18 @@ export const useHydrationStore = create<HydrationStore>((set, get) => ({
     ]);
 
     const today = todayKey();
-    const goalMl = user?.dailyGoalMl ?? 2000;
+    const goalMl = user?.dailyGoalMl ?? FALLBACK_GOAL_ML;
     if (!records[today]) {
       records[today] = makeEmptyRecord(today, goalMl);
+      saveToStorage(STORAGE_KEYS.RECORDS, records);
     }
 
     const updatedStreak = computeStreak(streak, records);
+    if (!streakEquals(updatedStreak, streak)) {
+      // A streak broken by a missed day has to be written back, otherwise it is
+      // recomputed from the stale stored value on every launch.
+      saveToStorage(STORAGE_KEYS.STREAK, updatedStreak);
+    }
 
     set({
       user,
@@ -111,7 +131,10 @@ export const useHydrationStore = create<HydrationStore>((set, get) => ({
       streak: updatedStreak,
       xp,
       unlockedBadges: badges,
-      settings,
+      // Spread over the defaults so a settings blob written by an older build
+      // (which had a `darkMode` key, and may be missing newer ones) still lands
+      // on a complete, current-shaped object.
+      settings: { ...DEFAULT_SETTINGS, ...settings },
       isLoading: false,
     });
   },
@@ -131,14 +154,25 @@ export const useHydrationStore = create<HydrationStore>((set, get) => ({
     set({ user: updated });
     saveToStorage(STORAGE_KEYS.USER, updated);
 
-    // Update today's record goal if goal changed
+    // Update today's record goal if the goal changed
     if (profile.dailyGoalMl) {
+      const previousStreak = get().streak;
       const records = { ...get().dailyRecords };
       const today = todayKey();
-      if (records[today]) {
-        records[today] = { ...records[today], goalMl: updated.dailyGoalMl };
-        set({ dailyRecords: records });
+      const existing = records[today];
+      if (existing) {
+        const withNewGoal: DailyRecord = { ...existing, goalMl: updated.dailyGoalMl };
+        // Re-evaluate against the new goal — lowering it can complete the day,
+        // raising it can un-complete it.
+        withNewGoal.goalMet = withNewGoal.totalMl >= withNewGoal.goalMl;
+        records[today] = withNewGoal;
+
+        const updatedStreak = computeStreak(previousStreak, records);
+        set({ dailyRecords: records, streak: updatedStreak });
         saveToStorage(STORAGE_KEYS.RECORDS, records);
+        if (!streakEquals(updatedStreak, previousStreak)) {
+          saveToStorage(STORAGE_KEYS.STREAK, updatedStreak);
+        }
       }
     }
   },
@@ -147,7 +181,7 @@ export const useHydrationStore = create<HydrationStore>((set, get) => ({
     const state = get();
     const today = todayKey();
     const records = { ...state.dailyRecords };
-    const goalMl = state.user?.dailyGoalMl ?? 2000;
+    const goalMl = state.user?.dailyGoalMl ?? FALLBACK_GOAL_ML;
 
     if (!records[today]) {
       records[today] = makeEmptyRecord(today, goalMl);
@@ -169,13 +203,12 @@ export const useHydrationStore = create<HydrationStore>((set, get) => ({
     updatedRecord.goalMet = updatedRecord.totalMl >= updatedRecord.goalMl;
     records[today] = updatedRecord;
 
-    // XP
+    // XP — water earns XP, the first completion of the day earns a bonus, and
+    // any badge unlocked by this drink pays out on top.
     let xpEarned = calculateXPForWater(amountMl);
     if (!wasGoalMet && updatedRecord.goalMet) {
       xpEarned += 50;
     }
-    const newTotalXP = state.xp.totalXP + xpEarned;
-    const newXP: XPData = { totalXP: newTotalXP, level: calculateLevel(newTotalXP) };
 
     // Streak
     const updatedStreak = computeStreak(state.streak, records);
@@ -188,9 +221,9 @@ export const useHydrationStore = create<HydrationStore>((set, get) => ({
       allRecords: records,
       unlockedBadgeIds: unlockedIds,
     });
-    // Add badge XP
     const badgeXP = newBadges.reduce((sum, b) => sum + b.xpReward, 0);
-    const finalXP: XPData = { totalXP: newTotalXP + badgeXP, level: calculateLevel(newTotalXP + badgeXP) };
+    const totalXP = state.xp.totalXP + xpEarned + badgeXP;
+    const finalXP: XPData = { totalXP, level: calculateLevel(totalXP) };
     const allUnlocked = [...state.unlockedBadges, ...newBadges];
 
     set({ dailyRecords: records, xp: finalXP, streak: updatedStreak, unlockedBadges: allUnlocked });
@@ -200,15 +233,40 @@ export const useHydrationStore = create<HydrationStore>((set, get) => ({
     saveToStorage(STORAGE_KEYS.BADGES, allUnlocked);
   },
 
+  /**
+   * Re-evaluate "today" and the streak. The store otherwise only does this on
+   * launch and on drink, so an app left open past midnight would keep showing
+   * the previous day's ring, history and streak.
+   */
+  rollOverDay: () => {
+    const state = get();
+    const today = todayKey();
+    const goalMl = state.user?.dailyGoalMl ?? FALLBACK_GOAL_ML;
+
+    const needsRecord = !state.dailyRecords[today];
+    const records = needsRecord
+      ? { ...state.dailyRecords, [today]: makeEmptyRecord(today, goalMl) }
+      : state.dailyRecords;
+
+    const updatedStreak = computeStreak(state.streak, records);
+    const streakChanged = !streakEquals(updatedStreak, state.streak);
+
+    if (!needsRecord && !streakChanged) return;
+
+    set({ dailyRecords: records, streak: updatedStreak });
+    if (needsRecord) saveToStorage(STORAGE_KEYS.RECORDS, records);
+    if (streakChanged) saveToStorage(STORAGE_KEYS.STREAK, updatedStreak);
+  },
+
   getTodayRecord: () => {
     const { dailyRecords, user } = get();
     const today = todayKey();
-    return dailyRecords[today] ?? makeEmptyRecord(today, user?.dailyGoalMl ?? 2000);
+    return dailyRecords[today] ?? makeEmptyRecord(today, user?.dailyGoalMl ?? FALLBACK_GOAL_ML);
   },
 
   getWeekRecords: (dateKeys) => {
     const { dailyRecords, user } = get();
-    const goalMl = user?.dailyGoalMl ?? 2000;
+    const goalMl = user?.dailyGoalMl ?? FALLBACK_GOAL_ML;
     return dateKeys.map((k) => dailyRecords[k] ?? makeEmptyRecord(k, goalMl));
   },
 

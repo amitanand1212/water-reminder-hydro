@@ -19,9 +19,9 @@ export function GreetingHeader({ name, streak, onBellPress }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.left}>
-        <Text style={styles.greeting}>{greeting}, 👋</Text>
+        <Text style={styles.greeting} numberOfLines={1}>{greeting}, 👋</Text>
         <Text style={styles.name} numberOfLines={1}>{name}</Text>
-        <Text style={styles.subtitle}>Stay Hydrated, Stay Healthy!</Text>
+        <Text style={styles.subtitle} numberOfLines={1}>Stay Hydrated, Stay Healthy!</Text>
       </View>
 
       <View style={styles.streakCard}>

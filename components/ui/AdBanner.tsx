@@ -1,23 +1,24 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { fs } from '../../utils/responsive';
 
 import { View, Text, StyleSheet } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { getNonPersonalizedOnly, subscribeToConsent } from '../../utils/ads';
 
 // ── AdMob configuration ──────────────────────────────────────────────────
-// Keep this `false` during development AND closed testing — we serve Google's
-// TEST ads so we never show real ads to ourselves/testers. Viewing or clicking
-// your own REAL ads counts as invalid traffic and can get the AdMob account
-// banned.
+// `USE_REAL_ADS` gates whether PRODUCTION builds serve the real ad unit below.
+// Dev builds (__DEV__) ALWAYS serve Google's test unit regardless, so local
+// development can never generate invalid traffic.
 //
-// To go live (production Play Store release) do BOTH:
-//   1. Paste your real banner Ad Unit ID into REAL_BANNER_AD_UNIT_ID below.
-//   2. Replace the test `androidAppId` in app.json with your real AdMob App ID.
-//   3. Set USE_REAL_ADS = true.
+// NOTE: a closed-testing build is a release build, so with this set to `true`
+// your testers DO see and can click your real ads — which Google counts as
+// invalid traffic. Set it to `false` while a build is out on a testing track,
+// and back to `true` for the production rollout.
 //
-// Even with USE_REAL_ADS = true, dev builds (__DEV__) still serve Google's TEST
-// ads — only production release builds show your real ads. This protects the
-// AdMob account from invalid-traffic strikes while you develop/test.
+// To go live:
+//   1. Real banner Ad Unit ID in REAL_BANNER_AD_UNIT_ID below.
+//   2. Real AdMob App ID as `androidAppId` / `iosAppId` in app.json.
+//   3. USE_REAL_ADS = true.
 const USE_REAL_ADS = true;
 
 // Your real AdMob banner Ad Unit ID — "Main Banner" (looks like
@@ -30,6 +31,15 @@ const REAL_BANNER_AD_UNIT_ID = 'ca-app-pub-7760368408975742/7161821631';
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 export function AdBanner() {
+  // Consent resolves asynchronously after launch, so subscribe rather than
+  // reading once — a user who accepts personalized ads should get them without
+  // having to restart the app.
+  const nonPersonalizedOnly = useSyncExternalStore(
+    subscribeToConsent,
+    getNonPersonalizedOnly,
+    getNonPersonalizedOnly
+  );
+
   if (isExpoGo) {
     // Placeholder so the layout still reserves space while testing in Expo Go.
     return (
@@ -50,12 +60,34 @@ export function AdBanner() {
   // Dev builds always fall back to Google's official TEST unit.
   const adUnitId = USE_REAL_ADS && !__DEV__ ? REAL_BANNER_AD_UNIT_ID : TestIds.BANNER;
 
+  const usingRealUnit = adUnitId === REAL_BANNER_AD_UNIT_ID;
+
   return (
     <View style={styles.container}>
       <BannerAd
+        // Remount when consent resolves so the already-requested ad is replaced
+        // by one matching the user's actual choice.
+        key={nonPersonalizedOnly ? 'npa' : 'personalized'}
         unitId={adUnitId}
         size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
-        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+        requestOptions={{ requestNonPersonalizedAdsOnly: nonPersonalizedOnly }}
+        // Without these a failing banner is completely silent — no view, no
+        // error, no way to tell a misconfigured unit from an empty one. The
+        // most common failure on a brand-new unit is code 3 (no-fill), which
+        // is normal for the first few hours/days and is NOT a config problem.
+        onAdLoaded={() => {
+          console.log(
+            `[ads] banner loaded (${usingRealUnit ? 'REAL' : 'test'} unit, ` +
+              `${nonPersonalizedOnly ? 'non-personalized' : 'personalized'})`
+          );
+        }}
+        onAdFailedToLoad={(error: Error & { code?: string }) => {
+          console.warn(
+            `[ads] banner FAILED (${usingRealUnit ? 'REAL' : 'test'} unit):`,
+            error?.code ?? '',
+            error?.message
+          );
+        }}
       />
     </View>
   );

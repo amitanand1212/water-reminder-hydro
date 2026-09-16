@@ -1,5 +1,5 @@
 import React from 'react';
-import { fs } from '../../utils/responsive';
+import { fs, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
 import { Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -84,6 +84,9 @@ export default function PrivacyPolicyScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
   },
   back: { alignSelf: 'flex-start', marginBottom: Spacing.md },

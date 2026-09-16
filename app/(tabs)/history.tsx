@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { fs } from '../../utils/responsive';
+import { fs, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHydrationStore } from '../../store/hydrationStore';
 import { GradientBackground } from '../../components/ui/GradientBackground';
@@ -9,7 +9,7 @@ import { WeeklyBarChart } from '../../components/history/WeeklyBarChart';
 import { WeeklyStats } from '../../components/history/WeeklyStats';
 import { DayRecordRow } from '../../components/history/DayRecord';
 import { AdBanner } from '../../components/ui/AdBanner';
-import { getWeekDateKeys } from '../../utils/dateHelpers';
+import { getWeekDateKeys, isTodayOrPast } from '../../utils/dateHelpers';
 import { Colors } from '../../constants/colors';
 import { Spacing, BorderRadius } from '../../constants/spacing';
 
@@ -23,11 +23,14 @@ export default function HistoryScreen() {
   const weekDateKeys = getWeekDateKeys();
   const weekRecords = getWeekRecords(weekDateKeys);
 
-  const dailyRecords = [...weekRecords].reverse().filter((r) => r !== undefined);
+  // `getWeekRecords` fabricates an empty record for every key in the week, so
+  // drop the days that have not happened yet — otherwise on a Monday the list
+  // shows Tue–Sun as 0 ml records.
+  const dailyRecords = weekRecords.filter((r) => isTodayOrPast(r.dateKey)).reverse();
 
   return (
     <GradientBackground colors={[Colors.background, '#EBF5FF']}>
-      <SafeAreaView style={styles.safe}>
+      <View style={styles.safe}>
         <ScrollView
           contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
           showsVerticalScrollIndicator={false}
@@ -79,7 +82,7 @@ export default function HistoryScreen() {
 
         {/* Banner ad pinned above the tab bar */}
         <AdBanner />
-      </SafeAreaView>
+      </View>
     </GradientBackground>
   );
 }
@@ -87,6 +90,9 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.xl,

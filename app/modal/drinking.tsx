@@ -12,8 +12,6 @@ import Animated, {
   withSpring,
   withDelay,
   useAnimatedStyle,
-  Easing,
-  runOnJS,
 } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,7 +25,7 @@ import { mlToLitres, percentComplete } from '../../utils/calculations';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/colors';
 import { Spacing, BorderRadius } from '../../constants/spacing';
-import { fs, imageSize } from '../../utils/responsive';
+import { fs, imageSize, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
 type Phase = 0 | 1 | 2;
 
@@ -36,7 +34,7 @@ export default function DrinkingModal() {
   const amount = parseInt(amountParam ?? '250', 10);
   const insets = useSafeAreaInsets();
 
-  const { getTodayRecord, addWater, streak, xp } = useHydrationStore();
+  const { getTodayRecord, addWater, streak } = useHydrationStore();
   const todayRecord = getTodayRecord();
 
   const [phase, setPhase] = useState<Phase>(0);
@@ -64,15 +62,19 @@ export default function DrinkingModal() {
     if (phase === 1) {
       // Animate drink progress bar
       let p = 0;
+      let settle: ReturnType<typeof setTimeout>;
       const interval = setInterval(() => {
         p += 0.04;
         setDrinkProgress(Math.min(p, 1));
         if (p >= 1) {
           clearInterval(interval);
-          setTimeout(() => setPhase(2), 400);
+          settle = setTimeout(() => setPhase(2), 400);
         }
       }, 80);
-      return () => clearInterval(interval);
+      return () => {
+        clearInterval(interval);
+        clearTimeout(settle);
+      };
     }
     if (phase === 2) {
       statsOpacity.value = withDelay(300, withTiming(1, { duration: 600 }));
@@ -111,9 +113,9 @@ export default function DrinkingModal() {
     setPhase(1);
   };
 
-  // Save the intake (once) and return Home. Runs automatically 1s after the
-  // "Great Job" screen; the "Awesome!" button just triggers it sooner — so
-  // tapping is fully optional and the data is saved either way.
+  // Save the intake (once) and return Home. Runs automatically 2.5s after the
+  // "Great Job" screen appears; the "Awesome!" button just triggers it sooner —
+  // so tapping is fully optional and the data is saved either way.
   const saveAndExit = () => {
     if (exitedRef.current) return;
     exitedRef.current = true;
@@ -344,6 +346,9 @@ const styles = StyleSheet.create({
   },
   scroll: { flex: 1 },
   scrollContent: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     flexGrow: 1,
     paddingHorizontal: Spacing.lg,
   },
@@ -358,7 +363,6 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginTop: Spacing.sm,
   },
-  mascot: { marginVertical: Spacing.sm },
   mascotImage: {
     ...imageSize(325, 375),
     marginVertical: Spacing.sm,

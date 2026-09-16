@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fs } from '../../utils/responsive';
+import { fs, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -68,7 +68,9 @@ export default function WeightScreen() {
             ))}
           </View>
 
-          <WeightPicker value={weight} onChange={setWeight} unit={unit} />
+          {/* Remount on unit change — the picker positions itself via the
+              ScrollView's initial contentOffset, which does not re-apply. */}
+          <WeightPicker key={unit} value={weight} onChange={setWeight} unit={unit} />
 
           <Card style={styles.infoCard} padding={12} shadow="none">
             <Text style={styles.infoTitle}>💡 Why we ask this?</Text>
@@ -86,6 +88,9 @@ export default function WeightScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   container: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     flexGrow: 1,
     paddingHorizontal: Spacing.lg,
     alignItems: 'center',

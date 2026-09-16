@@ -1,4 +1,5 @@
 import { ALL_BADGES } from '../constants/badges';
+import { lastNDateKeys } from './dateHelpers';
 import { Badge, BadgeId, DailyRecord, StreakData } from '../types';
 
 interface BadgeCheckContext {
@@ -38,10 +39,12 @@ export function checkBadgeConditions(ctx: BadgeCheckContext): Badge[] {
   const overachiever = todayRecord.goalMl > 0 && todayRecord.totalMl >= todayRecord.goalMl * 1.5;
   tryUnlock('overachiever', overachiever);
 
-  const keys = Object.keys(allRecords).sort().slice(-7);
-  const sevenDayHalf = keys.length === 7 && keys.every((k) => {
+  // The last seven *calendar* days, not the last seven days that happen to have
+  // a record — otherwise logging on Mon/Wed/Fri across three weeks would count
+  // as "7 consecutive days", and a user in their first week could never qualify.
+  const sevenDayHalf = lastNDateKeys(7).every((k) => {
     const r = allRecords[k];
-    return r && r.goalMl > 0 && r.totalMl >= r.goalMl * 0.5;
+    return !!r && r.goalMl > 0 && r.totalMl >= r.goalMl * 0.5;
   });
   tryUnlock('glass_half_full', sevenDayHalf);
 

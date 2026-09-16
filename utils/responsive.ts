@@ -28,6 +28,15 @@ const longDim = Math.max(width, height);
 export const screenWidth = shortDim;
 export const screenHeight = longDim;
 
+/**
+ * Widest a content column is allowed to get. Phones are all narrower than this,
+ * so it changes nothing there — it only stops tablets, unfolded foldables and
+ * Chromebooks from stretching every card to the full window width with
+ * phone-sized text inside it. Apply as
+ * `{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' }`.
+ */
+export const MAX_CONTENT_WIDTH = 520;
+
 /** Scale a horizontal size proportionally to screen width. */
 export const scale = (size: number) => (shortDim / BASE_WIDTH) * size;
 

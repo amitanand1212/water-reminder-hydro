@@ -1,17 +1,10 @@
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import * as Notifications from 'expo-notifications';
-import {
-  Inter_400Regular,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  Inter_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/inter';
 import { useHydrationStore } from '../store/hydrationStore';
-import { configureNotificationHandler } from '../utils/notifications';
+import { configureNotificationHandler, addNotificationTapListener } from '../utils/notifications';
 import { recordAppUsage, maybeAskForRating } from '../utils/rating';
 import { initializeAdsWithConsent } from '../utils/ads';
 
@@ -20,14 +13,8 @@ configureNotificationHandler();
 
 export default function RootLayout() {
   const initStore = useHydrationStore((s) => s.initStore);
-  const lastNotificationResponse = Notifications.useLastNotificationResponse();
-
-  const [fontsLoaded] = useFonts({
-    Inter_400Regular,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    Inter_800ExtraBold,
-  });
+  const rollOverDay = useHydrationStore((s) => s.rollOverDay);
+  const isLoading = useHydrationStore((s) => s.isLoading);
 
   useEffect(() => {
     initStore();
@@ -42,23 +29,47 @@ export default function RootLayout() {
     });
   }, []);
 
-  // When the user taps a reminder notification, take them to the home tab
+  // "Today" only advances when the store is told to re-evaluate it. Without
+  // this, an app resumed the next morning — or simply left open past midnight —
+  // keeps showing the previous day's ring, history and streak.
   useEffect(() => {
-    if (
-      lastNotificationResponse &&
-      lastNotificationResponse.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER
-    ) {
-      router.navigate('/(tabs)');
-    }
-  }, [lastNotificationResponse]);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') rollOverDay();
+    });
 
+    let timer: ReturnType<typeof setTimeout>;
+    const scheduleMidnight = () => {
+      const now = new Date();
+      const next = new Date(now);
+      next.setHours(24, 0, 5, 0); // just after midnight, to avoid clock skew
+      timer = setTimeout(() => {
+        rollOverDay();
+        scheduleMidnight();
+      }, next.getTime() - now.getTime());
+    };
+    scheduleMidnight();
+
+    return () => {
+      subscription.remove();
+      clearTimeout(timer);
+    };
+  }, [rollOverDay]);
+
+  // When the user taps a reminder notification, take them to the home tab.
+  // No-op in Expo Go, where expo-notifications is unavailable.
   useEffect(() => {
-    if (fontsLoaded) {
+    return addNotificationTapListener(() => {
+      router.navigate('/(tabs)');
+    });
+  }, []);
+
+  // Hold the splash until the store has read from storage, so the first frame
+  // is the real screen rather than a loading spinner.
+  useEffect(() => {
+    if (!isLoading) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded]);
-
-  if (!fontsLoaded) return null;
+  }, [isLoading]);
 
   return (
     <>
@@ -69,6 +80,13 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="modal/drinking"
+          options={{
+            presentation: 'modal',
+            animation: 'slide_from_bottom',
+          }}
+        />
+        <Stack.Screen
+          name="modal/edit-profile"
           options={{
             presentation: 'modal',
             animation: 'slide_from_bottom',

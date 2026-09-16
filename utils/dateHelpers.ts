@@ -27,6 +27,18 @@ export function getWeekDateKeys(referenceDate: Date = new Date()): string[] {
   return Array.from({ length: 7 }, (_, i) => format(addDays(start, i), 'yyyy-MM-dd'));
 }
 
+/** The last `n` calendar days ending today, oldest first. */
+export function lastNDateKeys(n: number, referenceDate: Date = new Date()): string[] {
+  return Array.from({ length: n }, (_, i) =>
+    format(subDays(referenceDate, n - 1 - i), 'yyyy-MM-dd')
+  );
+}
+
 export function isToday(dateKey: string): boolean {
   return dateKey === todayKey();
+}
+
+/** True for a date key that is today or earlier — used to hide future days. */
+export function isTodayOrPast(dateKey: string): boolean {
+  return dateKey <= todayKey();
 }

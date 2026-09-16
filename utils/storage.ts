@@ -10,7 +10,14 @@ export const STORAGE_KEYS = {
 } as const;
 
 export async function saveToStorage<T>(key: string, value: T): Promise<void> {
-  await AsyncStorage.setItem(key, JSON.stringify(value));
+  // Callers fire this without awaiting, so a rejection here would surface as an
+  // unhandled promise rejection rather than anything actionable. Losing one
+  // write is survivable; the next one rewrites the whole blob anyway.
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.warn(`[storage] failed to save ${key}`, e);
+  }
 }
 
 export async function loadFromStorage<T>(key: string, fallback: T): Promise<T> {

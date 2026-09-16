@@ -1,11 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { GradientBackground } from '../../components/ui/GradientBackground';
 import { Colors } from '../../constants/colors';
 import { Spacing, BorderRadius } from '../../constants/spacing';
-import { fs, imageSize } from '../../utils/responsive';
+import { fs, imageSize, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
 const FEATURES = [
   { icon: '💧', title: 'Track Intake', text: 'Log every glass and watch your daily progress fill up.' },
@@ -16,6 +17,8 @@ const FEATURES = [
 
 export default function AboutScreen() {
   const insets = useSafeAreaInsets();
+  // Read from the manifest so this never drifts from the shipped build.
+  const appVersion = Constants.expoConfig?.version ?? '?';
 
   return (
     <GradientBackground colors={[Colors.background, '#EBF5FF']}>
@@ -38,7 +41,7 @@ export default function AboutScreen() {
             resizeMode="contain"
           />
           <Text style={styles.appName}>Hydro</Text>
-          <Text style={styles.version}>Version 1.0.0</Text>
+          <Text style={styles.version}>Version {appVersion}</Text>
           <Text style={styles.tagline}>Stay hydrated, stay healthy 💙</Text>
         </View>
 
@@ -65,6 +68,9 @@ export default function AboutScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
   },
   back: { alignSelf: 'flex-start', marginBottom: Spacing.sm },

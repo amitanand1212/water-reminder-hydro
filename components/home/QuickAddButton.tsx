@@ -34,8 +34,8 @@ export function QuickAddButton({ amount, onPress }: Props) {
         <GlassIcon size={26} color={config.iconColor} />
       </View>
       <View style={styles.text}>
-        <Text style={styles.amount}>+{amount}ml</Text>
-        <Text style={styles.glasses}>{config.label}</Text>
+        <Text style={styles.amount} numberOfLines={1}>+{amount}ml</Text>
+        <Text style={styles.glasses} numberOfLines={1}>{config.label}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -53,8 +53,9 @@ const styles = StyleSheet.create({
     ...Shadow.sm,
   },
   iconWrap: {
-    width: 46,
-    height: 46,
+    // fs() so the icon gives width back to the label on 320dp phones.
+    width: fs(46),
+    height: fs(46),
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',

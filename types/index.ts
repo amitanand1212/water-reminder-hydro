@@ -61,7 +61,6 @@ export interface NotificationSettings {
 }
 
 export interface AppSettings {
-  darkMode: boolean;
   volumeUnit: 'ml' | 'l';
   notifications: NotificationSettings;
 }

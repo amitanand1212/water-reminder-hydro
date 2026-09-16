@@ -11,7 +11,7 @@ import { goalFromWeightKg } from '../../utils/calculations';
 import { requestNotificationPermissions, scheduleHydrationNotifications } from '../../utils/notifications';
 import { Colors } from '../../constants/colors';
 import { Spacing } from '../../constants/spacing';
-import { fs, imageSize } from '../../utils/responsive';
+import { fs, imageSize, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
 export default function GoalScreen() {
   const insets = useSafeAreaInsets();
@@ -82,12 +82,14 @@ export default function GoalScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     flexGrow: 1,
     paddingHorizontal: Spacing.lg,
     alignItems: 'center',
   },
   steps: { marginBottom: Spacing.lg, alignSelf: 'stretch' },
-  mascot: { marginBottom: Spacing.md },
   mascotImage: {
     ...imageSize(250, 300),
     marginBottom: Spacing.md,

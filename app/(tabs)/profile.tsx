@@ -1,18 +1,19 @@
 import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, Alert, Image, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert, Image, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useHydrationStore, DEFAULT_NOTIFICATION_SETTINGS } from '../../store/hydrationStore';
 import { GradientBackground } from '../../components/ui/GradientBackground';
 import { UserCard } from '../../components/profile/UserCard';
 import { StatsGrid } from '../../components/profile/StatsGrid';
 import { SettingsRow } from '../../components/profile/SettingsRow';
-import { scheduleHydrationNotifications, requestNotificationPermissions } from '../../utils/notifications';
+import { scheduleHydrationNotifications, requestNotificationPermissions, areNotificationsSupported } from '../../utils/notifications';
 import { mlToLitres } from '../../utils/calculations';
 import { calculateLevel } from '../../utils/badges';
 import { Colors } from '../../constants/colors';
 import { Spacing, BorderRadius } from '../../constants/spacing';
-import { fs, imageSize } from '../../utils/responsive';
+import { fs, imageSize, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -21,6 +22,9 @@ export default function ProfileScreen() {
 
   const todayRecord = getTodayRecord();
   const level = calculateLevel(xp.totalXP);
+  // Read from the manifest rather than hardcoding — this used to say v1.0.0
+  // regardless of what was actually shipped.
+  const appVersion = `v${Constants.expoConfig?.version ?? '?'}`;
 
   const applyNotificationSettings = async (newNotif: typeof settings.notifications) => {
     updateSettings({ notifications: newNotif });
@@ -29,6 +33,15 @@ export default function ProfileScreen() {
 
   const handleNotificationToggle = async (val: boolean) => {
     if (val) {
+      if (!areNotificationsSupported()) {
+        // Expo Go strips expo-notifications on Android — say so plainly instead
+        // of blaming the user's device settings.
+        Alert.alert(
+          'Not available here',
+          'Reminders need the installed app — they cannot run inside Expo Go. Everything else works normally.'
+        );
+        return;
+      }
       const granted = await requestNotificationPermissions();
       if (!granted) {
         Alert.alert(
@@ -136,7 +149,7 @@ export default function ProfileScreen() {
 
   return (
     <GradientBackground colors={[Colors.background, '#EBF5FF']}>
-      <SafeAreaView style={styles.safe}>
+      <View style={styles.safe}>
         <ScrollView
           contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
           showsVerticalScrollIndicator={false}
@@ -195,6 +208,12 @@ export default function ProfileScreen() {
             <Text style={styles.sectionLabel}>Preferences</Text>
             <View style={styles.settingsGroup}>
               <SettingsRow
+                icon="✏️"
+                title="Edit Profile"
+                description="Name, weight and daily goal"
+                onPress={() => router.push('/modal/edit-profile')}
+              />
+              <SettingsRow
                 icon="📏"
                 title="Units"
                 value={settings.volumeUnit === 'l' ? 'Liters (L)' : 'Milliliters (ml)'}
@@ -220,7 +239,7 @@ export default function ProfileScreen() {
               <SettingsRow
                 icon="ℹ️"
                 title="About Hydro"
-                value="v1.0.0"
+                value={appVersion}
                 onPress={() => router.push('/legal/about')}
               />
             </View>
@@ -252,7 +271,7 @@ export default function ProfileScreen() {
             </View>
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </GradientBackground>
   );
 }
@@ -260,6 +279,9 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.xl,

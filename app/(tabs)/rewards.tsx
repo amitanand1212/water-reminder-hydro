@@ -1,7 +1,7 @@
 import React from 'react';
-import { fs } from '../../utils/responsive';
+import { fs, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHydrationStore } from '../../store/hydrationStore';
 import { GradientBackground } from '../../components/ui/GradientBackground';
@@ -24,7 +24,7 @@ export default function RewardsScreen() {
 
   return (
     <GradientBackground colors={[Colors.background, '#EBF5FF']}>
-      <SafeAreaView style={styles.safe}>
+      <View style={styles.safe}>
         <ScrollView
           contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
           showsVerticalScrollIndicator={false}
@@ -69,8 +69,7 @@ export default function RewardsScreen() {
           {[
             { icon: '💧', label: 'First Drop', desc: 'Log your first water intake', target: 1, current: unlockedIds.includes('first_drop') ? 1 : 0 },
             { icon: '🔥', label: '7-Day Streak', desc: 'Drink for 7 consecutive days', target: 7, current: Math.min(streak.currentStreak, 7) },
-            { icon: '🔥', label: '30-Day Streak', desc: 'Drink for 30 consecutive days', target: 30, current: Math.min(streak.currentStreak, 30) },
-            { icon: '👑', label: 'Monthly Master', desc: 'Complete 30-day streak', target: 30, current: Math.min(streak.currentStreak, 30) },
+            { icon: '👑', label: '30-Day Streak', desc: 'Drink for 30 consecutive days', target: 30, current: Math.min(streak.currentStreak, 30) },
           ].map((m) => (
             <Card key={m.label} style={styles.milestoneCard} padding={14}>
               <View style={styles.milestoneRow}>
@@ -84,7 +83,7 @@ export default function RewardsScreen() {
             </Card>
           ))}
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </GradientBackground>
   );
 }
@@ -92,6 +91,9 @@ export default function RewardsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.xl,

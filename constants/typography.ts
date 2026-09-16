@@ -1,13 +1,6 @@
 import { TextStyle } from 'react-native';
 import { fs } from '../utils/responsive';
 
-export const FontFamily = {
-  regular: 'Inter_400Regular',
-  semiBold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
-  extraBold: 'Inter_800ExtraBold',
-} as const;
-
 export const Typography: Record<string, TextStyle> = {
   display: { fontSize: fs(32), fontWeight: '800', lineHeight: fs(40) },
   h1: { fontSize: fs(24), fontWeight: '700', lineHeight: fs(32) },

@@ -5,6 +5,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { DailyRecord } from '../../types';
 import { ProgressRing } from '../ui/ProgressRing';
 import { mlToLitres } from '../../utils/calculations';
+import { isTodayOrPast } from '../../utils/dateHelpers';
 import { Colors } from '../../constants/colors';
 import { BorderRadius } from '../../constants/spacing';
 
@@ -20,7 +21,10 @@ export function WeeklyStats({ records }: Props) {
     ? activeDays.reduce((sum, r) => sum + r.goalMl, 0) / activeDays.length
     : 2000;
   const avgPct = avgGoalMl > 0 ? Math.min(Math.round((avgMl / avgGoalMl) * 100), 100) : 0;
-  const daysGoalMet = records.filter((r) => r.goalMet).length;
+  // Count only days that have actually happened — mid-week, "2/7" reads as
+  // failure when the real score is "2 out of the 3 days so far".
+  const elapsedDays = records.filter((r) => isTodayOrPast(r.dateKey));
+  const daysGoalMet = elapsedDays.filter((r) => r.goalMet).length;
 
   return (
     <View style={styles.container}>
@@ -38,7 +42,9 @@ export function WeeklyStats({ records }: Props) {
           <Text style={styles.statLabel}>Total This Week</Text>
         </View>
         <View style={styles.stat}>
-          <Text style={[styles.statValue, { color: Colors.success }]}>{daysGoalMet}/7</Text>
+          <Text style={[styles.statValue, { color: Colors.success }]}>
+            {daysGoalMet}/{elapsedDays.length}
+          </Text>
           <Text style={styles.statLabel}>Goals Met</Text>
         </View>
       </View>

@@ -8,7 +8,7 @@ import { FeatureCard } from '../../components/onboarding/FeatureCard';
 import { StepIndicator } from '../../components/onboarding/StepIndicator';
 import { Colors } from '../../constants/colors';
 import { Spacing } from '../../constants/spacing';
-import { fs, imageSize } from '../../utils/responsive';
+import { fs, imageSize, MAX_CONTENT_WIDTH } from '../../utils/responsive';
 
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
@@ -63,6 +63,9 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: 'center',
     flexGrow: 1,
     paddingHorizontal: Spacing.lg,
     alignItems: 'center',

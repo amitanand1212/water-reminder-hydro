@@ -29,8 +29,8 @@ android {
         targetSdk = 36
         // Must be HIGHER than the last versionCode uploaded to Play by EAS
         // (EAS managed it remotely). Override with -PversionCode=NNN.
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 102
-        versionName = "2.0.2"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 103
+        versionName = "2.0.3"
     }
 
     signingConfigs {

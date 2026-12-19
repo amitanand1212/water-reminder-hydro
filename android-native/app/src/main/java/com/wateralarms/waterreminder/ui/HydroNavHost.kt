@@ -58,6 +58,13 @@ import com.wateralarms.waterreminder.ui.components.HomeTabIcon
 import com.wateralarms.waterreminder.ui.components.ProfileTabIcon
 import com.wateralarms.waterreminder.ui.components.RewardsTabIcon
 import com.wateralarms.waterreminder.ui.components.TabGradient
+import com.wateralarms.waterreminder.ui.components.LocalTourTargets
+import com.wateralarms.waterreminder.ui.components.TourOverlay
+import com.wateralarms.waterreminder.ui.components.TourPrefs
+import com.wateralarms.waterreminder.ui.components.TourTarget
+import com.wateralarms.waterreminder.ui.components.TourTargets
+import com.wateralarms.waterreminder.ui.components.tourTarget
+import androidx.compose.runtime.mutableStateOf
 import com.wateralarms.waterreminder.ui.screens.AboutScreen
 import com.wateralarms.waterreminder.ui.screens.DrinkingScreen
 import com.wateralarms.waterreminder.ui.screens.EditProfileScreen
@@ -101,6 +108,9 @@ fun HydroNavHost(
     val activity = LocalContext.current as Activity
     val scope = rememberCoroutineScope()
 
+    // First-run tour: armed when onboarding finishes, so existing users never see it.
+    var showTour by remember { mutableStateOf(TourPrefs.isPending(activity)) }
+
     val start = remember { if (store.state.value.user?.onboardingComplete == true) Routes.MAIN else Routes.WELCOME }
 
     // Tapping a reminder takes the user to the Home tab.
@@ -127,6 +137,8 @@ fun HydroNavHost(
         composable(Routes.WEIGHT) { WeightScreen(store, { nav.popBackStack() }) { nav.navigate(Routes.GOAL) } }
         composable(Routes.GOAL) {
             GoalScreen(store, requestNotifications) {
+                TourPrefs.setPending(activity, true)
+                showTour = true
                 tab = 0
                 nav.resetTo(Routes.MAIN)
             }
@@ -136,6 +148,11 @@ fun HydroNavHost(
             MainTabs(
                 tab = tab,
                 onTab = { tab = it },
+                showTour = showTour,
+                onTourDone = {
+                    TourPrefs.setPending(activity, false)
+                    showTour = false
+                },
                 home = { HomeScreen(state, onRemoveEntry = store::removeEntry) { amount -> nav.navigate("drinking/$amount") } },
                 history = { HistoryScreen(state) },
                 rewards = { RewardsScreen(state) },
@@ -206,6 +223,8 @@ private val TABS = listOf(
 private fun MainTabs(
     tab: Int,
     onTab: (Int) -> Unit,
+    showTour: Boolean,
+    onTourDone: () -> Unit,
     home: @Composable () -> Unit,
     history: @Composable () -> Unit,
     rewards: @Composable () -> Unit,
@@ -216,6 +235,9 @@ private fun MainTabs(
     val context = LocalContext.current
     LaunchedEffect(adsReady) { if (adsReady) NativeAds.preload(context) }
 
+    val tourTargets = remember { TourTargets() }
+    CompositionLocalProvider(LocalTourTargets provides tourTargets) {
+    Box(Modifier.fillMaxSize()) {
     GradientBackground(TabGradient) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -231,12 +253,17 @@ private fun MainTabs(
             TabBar(tab, onTab)
         }
     }
+    // Above the status-bar scrim too, so the whole screen dims.
+    if (showTour && tab == 0) TourOverlay(tourTargets, onTourDone)
+    }
+    }
 }
 
 @Composable
 private fun TabBar(selected: Int, onTab: (Int) -> Unit) {
     Row(
         Modifier
+            .tourTarget(TourTarget.TabBar)
             .fillMaxWidth()
             .shadow(8.dp)
             .background(HydroColors.surface)

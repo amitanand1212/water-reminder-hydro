@@ -1,5 +1,8 @@
 package com.wateralarms.waterreminder.ui.screens
 
+import com.wateralarms.waterreminder.ui.components.TourTarget
+import com.wateralarms.waterreminder.ui.components.tourTarget
+
 import androidx.compose.runtime.remember
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
@@ -104,7 +107,7 @@ fun HomeScreen(state: HydroState, onRemoveEntry: (String) -> Unit, onQuickAdd: (
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HydrationRing(today.totalMl, today.goalMl, ringSize)
+                Box(Modifier.tourTarget(TourTarget.Ring)) { HydrationRing(today.totalMl, today.goalMl, ringSize) }
                 Image(
                     painterResource(R.drawable.mascot_drinking), null,
                     Modifier
@@ -115,7 +118,7 @@ fun HomeScreen(state: HydroState, onRemoveEntry: (String) -> Unit, onQuickAdd: (
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Column(Modifier.tourTarget(TourTarget.QuickAdd), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 QuickAddButton(250, Modifier.weight(1f), onQuickAdd)
                 QuickAddButton(500, Modifier.weight(1f), onQuickAdd)
@@ -126,7 +129,7 @@ fun HomeScreen(state: HydroState, onRemoveEntry: (String) -> Unit, onQuickAdd: (
             }
         }
 
-        ReminderTipCard(nextHour, notif.enabled)
+        Box(Modifier.tourTarget(TourTarget.Reminder)) { ReminderTipCard(nextHour, notif.enabled) }
 
         if (today.entries.isNotEmpty()) TodayDrinks(today.entries, onRemoveEntry)
     }

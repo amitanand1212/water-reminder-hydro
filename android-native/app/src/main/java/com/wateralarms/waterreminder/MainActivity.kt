@@ -20,6 +20,7 @@ import com.wateralarms.waterreminder.ads.Ads
 import com.wateralarms.waterreminder.notifications.Reminders
 import com.wateralarms.waterreminder.rating.Rating
 import com.wateralarms.waterreminder.ui.HydroNavHost
+import com.wateralarms.waterreminder.ui.components.TourPrefs
 import com.wateralarms.waterreminder.ui.theme.HydroTheme
 import com.wateralarms.waterreminder.update.AppUpdater
 import kotlinx.coroutines.channels.BufferOverflow
@@ -95,9 +96,10 @@ class MainActivity : ComponentActivity() {
     private var backgroundedAt = 0L
     private var isColdStart = true
 
-    /** No ads for someone still onboarding or opening a reminder to log water. */
+    /** No ads for someone still onboarding, on the first-run tour, or opening a reminder to log water. */
     private fun appOpenAllowed() =
-        AppOpenAds.enabled && store.state.value.user?.onboardingComplete == true && !openedFromReminder
+        AppOpenAds.enabled && store.state.value.user?.onboardingComplete == true && !openedFromReminder &&
+            !TourPrefs.isPending(this) // never cover the first-run tour
 
     private fun releaseSplash() {
         keepSplash = false

@@ -32,8 +32,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +49,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wateralarms.waterreminder.R
+import com.wateralarms.waterreminder.ads.NativeAdCard
+import com.wateralarms.waterreminder.ads.NativeAds
 import com.wateralarms.waterreminder.data.HydrationStore
 import com.wateralarms.waterreminder.data.calculateXPForWater
 import com.wateralarms.waterreminder.data.mlToLitres
@@ -82,6 +86,12 @@ fun DrinkingScreen(store: HydrationStore, amount: Int, onClose: () -> Unit, onSa
     val newPct = percentComplete(newTotal, before.goalMl)
 
     var phase by remember { mutableIntStateOf(0) }
+    // Decided when the success phase starts, so the layout doesn't jump if an
+    // ad finishes loading while it is on screen.
+    var showAd by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Load now if none is ready, so one can arrive during the ~3s drinking animation.
+    LaunchedEffect(Unit) { NativeAds.preload(context) }
     var drinkProgress by remember { mutableFloatStateOf(0f) }
     val saved = remember { booleanArrayOf(false) }
     val exited = remember { booleanArrayOf(false) }
@@ -126,6 +136,7 @@ fun DrinkingScreen(store: HydrationStore, amount: Int, onClose: () -> Unit, onSa
                 phase = 2
             }
             2 -> {
+                showAd = NativeAds.hasAd
                 if (!saved[0]) {
                     saved[0] = true
                     store.addWater(amount)
@@ -134,7 +145,9 @@ fun DrinkingScreen(store: HydrationStore, amount: Int, onClose: () -> Unit, onSa
                     delay(300)
                     statsIn.animateTo(1f, tween(600))
                 }
-                delay(2500)
+                // Stay a little longer when an ad is on screen, so it isn't
+                // yanked away the moment it appears.
+                delay(if (showAd) 6000 else 2500)
                 saveAndExit()
             }
         }
@@ -235,10 +248,15 @@ fun DrinkingScreen(store: HydrationStore, amount: Int, onClose: () -> Unit, onSa
                     Text("Great Job! 🎉", fontSize = fs(24), fontWeight = FontWeight.ExtraBold, color = HydroColors.textPrimary)
                     Text("Water Intake Added", fontSize = fs(14), color = HydroColors.textSecondary)
                     // Smaller here so the card, stats and button fit on one screen.
-                    Image(
-                        painterResource(R.drawable.mascot_ready), null,
-                        Modifier.size(imageDp(200), imageDp(240)), contentScale = ContentScale.Fit,
-                    )
+                    // With an ad ready, a compact native card takes the mascot's place.
+                    if (showAd) {
+                        NativeAdCard(Modifier.fillMaxWidth(), compact = true)
+                    } else {
+                        Image(
+                            painterResource(R.drawable.mascot_ready), null,
+                            Modifier.size(imageDp(200), imageDp(240)), contentScale = ContentScale.Fit,
+                        )
+                    }
                     HydroCard(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("💧", fontSize = fs(32))

@@ -4,6 +4,7 @@ import androidx.compose.runtime.collectAsState
 import android.app.Activity
 import com.wateralarms.waterreminder.ads.Ads
 import com.wateralarms.waterreminder.ads.AppOpenAds
+import com.wateralarms.waterreminder.ads.NativeAdCard
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.provider.Settings
 import android.os.Build
@@ -94,6 +95,9 @@ fun RewardsScreen(state: HydroState) {
         }
 
         XPBar(state.xp.totalXP)
+
+        // In-feed native ad: between the progress cards and the badge grid.
+        NativeAdCard(Modifier.fillMaxWidth())
 
         Column {
             Text("Your Badges", fontSize = fs(18), fontWeight = FontWeight.Bold, color = HydroColors.textPrimary, modifier = Modifier.padding(top = 4.dp))

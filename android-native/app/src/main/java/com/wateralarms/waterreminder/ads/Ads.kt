@@ -3,6 +3,8 @@ package com.wateralarms.waterreminder.ads
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val USE_REAL_ADS = true
 
 private const val REAL_BANNER_AD_UNIT_ID = "ca-app-pub-7760368408975742/7161821631"
+private const val REAL_NATIVE_AD_UNIT_ID = "ca-app-pub-7760368408975742/3274078635" // "native main"
 
 // Create an "App open" ad unit in AdMob (Apps → Hydro → Ad units → Add ad unit)
 // and paste its ID here. While it is blank, release builds show no app-open ads.
@@ -53,9 +56,28 @@ private const val REAL_APP_OPEN_AD_UNIT_ID = ""
 
 private const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/9214589741"
 private const val TEST_APP_OPEN_AD_UNIT_ID = "ca-app-pub-3940256099942544/9257395921"
+private const val TEST_NATIVE_AD_UNIT_ID = "ca-app-pub-3940256099942544/2247696110"
 // ───────────────────────────────────────────────────────────────────────────
 
-private const val TAG = "ads"
+internal const val TAG = "ads"
+private val mainHandler = Handler(Looper.getMainLooper())
+
+/**
+ * Retry delays after a failed ad load: 30s, 1m, 2m, 4m, 8m, then every 10m.
+ * No fill (code 3) is normal and comes and goes, so we keep trying, but
+ * slowly, as Google asks, instead of hammering the server or giving up.
+ */
+internal class RetryBackoff {
+    private var attempt = 0
+    fun nextDelayMs(): Long = minOf(30_000L shl minOf(attempt++, 5), 10 * 60_000L)
+    fun reset() { attempt = 0 }
+}
+
+/** Run [block] on the main thread after [delayMs], replacing any earlier pending run of [token]. */
+internal fun retryLater(token: Any, delayMs: Long, block: () -> Unit) {
+    mainHandler.removeCallbacksAndMessages(token)
+    mainHandler.postAtTime({ block() }, token, SystemClock.uptimeMillis() + delayMs)
+}
 private val useRealUnits get() = USE_REAL_ADS && !BuildConfig.DEBUG
 
 object Ads {
@@ -79,6 +101,9 @@ object Ads {
 
     val bannerUnitId: String
         get() = if (useRealUnits) REAL_BANNER_AD_UNIT_ID else TEST_BANNER_AD_UNIT_ID
+
+    val nativeUnitId: String
+        get() = if (useRealUnits) REAL_NATIVE_AD_UNIT_ID else TEST_NATIVE_AD_UNIT_ID
 
     val appOpenUnitId: String
         get() = if (useRealUnits) REAL_APP_OPEN_AD_UNIT_ID else TEST_APP_OPEN_AD_UNIT_ID
@@ -177,6 +202,7 @@ object AppOpenAds {
     private var ad: AppOpenAd? = null
     private var loadedAt = 0L
     private var loading = false
+    private val backoff = RetryBackoff()
     var isShowing = false
         private set
 
@@ -204,12 +230,16 @@ object AppOpenAds {
                     ad = loaded
                     loadedAt = SystemClock.elapsedRealtime()
                     loading = false
+                    backoff.reset()
                     onLoaded()
                 }
 
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     loading = false
                     Log.w(TAG, "app open failed: ${error.code} ${error.message}")
+                    // Try again later so the next app open still has an ad.
+                    val appContext = context.applicationContext
+                    retryLater(this@AppOpenAds, backoff.nextDelayMs()) { load(appContext) }
                 }
             },
         )
@@ -261,13 +291,18 @@ fun AdBanner(modifier: Modifier = Modifier) {
         // Re-create the view when consent changes so the next ad matches it.
         key(nonPersonalizedOnly) {
             val adView = remember {
+                val backoff = RetryBackoff()
                 AdView(context).apply {
                     setAdSize(adSize)
                     adUnitId = Ads.bannerUnitId
                     adListener = object : AdListener() {
+                        override fun onAdLoaded() = backoff.reset()
+
                         override fun onAdFailedToLoad(error: LoadAdError) {
                             // Code 3 (no fill) is normal for a new unit, not a config problem.
                             Log.w(TAG, "banner failed: ${error.code} ${error.message}")
+                            // Without this the slot stays empty until the screen is rebuilt.
+                            retryLater(this@apply, backoff.nextDelayMs()) { loadAd(Ads.request()) }
                         }
                     }
                     loadAd(Ads.request())
@@ -285,6 +320,7 @@ fun AdBanner(modifier: Modifier = Modifier) {
                 lifecycle.addObserver(observer)
                 onDispose {
                     lifecycle.removeObserver(observer)
+                    mainHandler.removeCallbacksAndMessages(adView)
                     adView.destroy()
                 }
             }

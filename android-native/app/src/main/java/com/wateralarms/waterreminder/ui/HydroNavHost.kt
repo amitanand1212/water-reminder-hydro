@@ -48,6 +48,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.wateralarms.waterreminder.ads.AdBanner
+import com.wateralarms.waterreminder.ads.Ads
+import com.wateralarms.waterreminder.ads.NativeAds
 import com.wateralarms.waterreminder.data.HydrationStore
 import com.wateralarms.waterreminder.rating.Rating
 import com.wateralarms.waterreminder.ui.components.GradientBackground
@@ -209,6 +211,11 @@ private fun MainTabs(
     rewards: @Composable () -> Unit,
     profile: @Composable () -> Unit,
 ) {
+    // Load the Rewards native ad in the background so it is ready on arrival.
+    val adsReady by Ads.ready.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(adsReady) { if (adsReady) NativeAds.preload(context) }
+
     GradientBackground(TabGradient) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {

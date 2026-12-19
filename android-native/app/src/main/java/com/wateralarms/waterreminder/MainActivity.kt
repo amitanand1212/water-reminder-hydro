@@ -21,6 +21,7 @@ import com.wateralarms.waterreminder.notifications.Reminders
 import com.wateralarms.waterreminder.rating.Rating
 import com.wateralarms.waterreminder.ui.HydroNavHost
 import com.wateralarms.waterreminder.ui.theme.HydroTheme
+import com.wateralarms.waterreminder.update.AppUpdater
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import java.util.Calendar
@@ -37,6 +38,19 @@ class MainActivity : ComponentActivity() {
             pendingPermissionResult?.invoke(granted && Reminders.notificationsAllowed(this))
             pendingPermissionResult = null
         }
+
+    private val updateLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            AppUpdater.onFlowResult(result.resultCode)
+        }
+
+    /** If a newer version is on Play, open Play's update screen instead of ads or prompts. */
+    private fun checkForUpdate(coldStart: Boolean) {
+        AppUpdater.check(this, updateLauncher, coldStart) {
+            releaseSplash() // also cancels a pending splash app-open ad
+            AppOpenAds.skipNextResume = true // no ad when coming back from Play
+        }
+    }
 
     /** Resolve whether reminders may be posted, asking on Android 13+ if needed. */
     private fun requestNotifications(onResult: (Boolean) -> Unit) {
@@ -79,6 +93,7 @@ class MainActivity : ComponentActivity() {
     private var waitingForSplashAd = false
     private var openedFromReminder = false
     private var backgroundedAt = 0L
+    private var isColdStart = true
 
     /** No ads for someone still onboarding or opening a reminder to log water. */
     private fun appOpenAllowed() =
@@ -99,7 +114,7 @@ class MainActivity : ComponentActivity() {
         }
         Ads.initializeWithConsent(this) {
             AppOpenAds.load(this) {
-                if (waitingForSplashAd && !isFinishing) {
+                if (waitingForSplashAd && !isFinishing && !AppUpdater.inProgress) {
                     releaseSplash()
                     AppOpenAds.show(this)
                 }
@@ -114,7 +129,7 @@ class MainActivity : ComponentActivity() {
             AppOpenAds.skipNextResume = false
             return
         }
-        if (away && appOpenAllowed() && !AppOpenAds.isShowing) AppOpenAds.show(this)
+        if (away && appOpenAllowed() && !AppOpenAds.isShowing && !AppUpdater.inProgress) AppOpenAds.show(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -139,7 +154,9 @@ class MainActivity : ComponentActivity() {
             // Track usage and, once used on 3+ days, gently ask for a rating —
             // but never stacked on top of an ad.
             Rating.recordAppUsage(this)
-            handler.postDelayed({ if (!AppOpenAds.isShowing) Rating.maybeAskForRating(this) }, 4000)
+            handler.postDelayed({
+                if (!AppOpenAds.isShowing && !AppUpdater.inProgress) Rating.maybeAskForRating(this)
+            }, 4000)
         } else {
             releaseSplash()
             Ads.initializeWithConsent(this)
@@ -153,6 +170,10 @@ class MainActivity : ComponentActivity() {
                 scheduleMidnight()
                 maybeShowAppOpenOnResume()
                 openedFromReminder = false
+                // Cold start offers any new version; later resumes only finish an
+                // update already accepted (or offer one the user hasn't declined).
+                checkForUpdate(coldStart = isColdStart)
+                isColdStart = false
             }
 
             override fun onStop(owner: LifecycleOwner) {
